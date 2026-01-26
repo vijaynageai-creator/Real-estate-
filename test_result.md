@@ -141,11 +141,14 @@ backend:
     file: "backend/server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: true
         agent: "main"
         comment: "Dashboard stats endpoint returns: new_leads_today, follow_ups_today, site_visits_today, active_deals, closed_deals_month. Tested and returning correct data. Need testing with different date ranges."
+      - working: true
+        agent: "testing"
+        comment: "COMPREHENSIVE TESTING COMPLETE: ✅ GET /api/dashboard/stats working for both agents and managers. ✅ Returns all required fields: new_leads_today, follow_ups_today, site_visits_today, active_deals, closed_deals_month. ✅ Agent stats: {new_leads_today: 5, follow_ups_today: 2, site_visits_today: 0, active_deals: 4, closed_deals_month: 0}. ✅ Manager stats show higher counts as expected. ✅ Unauthorized access properly rejected (403)."
 
   - task: "Role-based Access Control"
     implemented: true
