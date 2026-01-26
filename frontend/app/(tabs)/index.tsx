@@ -19,6 +19,9 @@ interface DashboardStats {
   site_visits_today: number;
   active_deals: number;
   closed_deals_month: number;
+  properties_available: number;
+  total_bookings_month: number;
+  commission_earned_month: number;
 }
 
 export default function HomeScreen() {
@@ -55,18 +58,24 @@ export default function HomeScreen() {
     return 'Good Evening';
   };
 
-  const StatCard = ({ title, value, icon, color, onPress }: any) => (
+  const formatCurrency = (amount: number) => {
+    if (amount >= 10000000) return `₹${(amount / 10000000).toFixed(2)}Cr`;
+    if (amount >= 100000) return `₹${(amount / 100000).toFixed(2)}L`;
+    return `₹${amount.toLocaleString()}`;
+  };
+
+  const StatCard = ({ title, value, icon, color, onPress, isSmall }: any) => (
     <TouchableOpacity
-      style={[styles.statCard, { borderLeftColor: color }]}
+      style={[styles.statCard, { borderLeftColor: color }, isSmall && styles.statCardSmall]}
       onPress={onPress}
     >
       <View style={styles.statHeader}>
         <View style={[styles.iconContainer, { backgroundColor: color + '20' }]}>
-          <Ionicons name={icon} size={24} color={color} />
+          <Ionicons name={icon} size={isSmall ? 20 : 24} color={color} />
         </View>
-        <Text style={styles.statValue}>{value}</Text>
+        <Text style={[styles.statValue, isSmall && styles.statValueSmall]}>{value}</Text>
       </View>
-      <Text style={styles.statTitle}>{title}</Text>
+      <Text style={[styles.statTitle, isSmall && styles.statTitleSmall]}>{title}</Text>
     </TouchableOpacity>
   );
 
@@ -96,6 +105,7 @@ export default function HomeScreen() {
       </View>
 
       <View style={styles.statsContainer}>
+        <Text style={styles.sectionTitle}>Today's Overview</Text>
         <StatCard
           title="New Leads Today"
           value={stats?.new_leads_today || 0}
@@ -115,21 +125,63 @@ export default function HomeScreen() {
           value={stats?.site_visits_today || 0}
           icon="location"
           color="#8b5cf6"
-          onPress={() => router.push('/(tabs)/leads')}
+          onPress={() => router.push('/site-visits')}
         />
+
+        <Text style={[styles.sectionTitle, styles.sectionMargin]}>Sales Overview</Text>
+        <View style={styles.row}>
+          <View style={styles.halfWidth}>
+            <StatCard
+              title="Active Deals"
+              value={stats?.active_deals || 0}
+              icon="trending-up"
+              color="#3b82f6"
+              onPress={() => router.push('/(tabs)/leads')}
+              isSmall
+            />
+          </View>
+          <View style={styles.halfWidth}>
+            <StatCard
+              title="Closed This Month"
+              value={stats?.closed_deals_month || 0}
+              icon="checkmark-circle"
+              color="#06b6d4"
+              onPress={() => router.push('/(tabs)/leads')}
+              isSmall
+            />
+          </View>
+        </View>
+
+        <Text style={[styles.sectionTitle, styles.sectionMargin]}>Property & Bookings</Text>
+        <View style={styles.row}>
+          <View style={styles.halfWidth}>
+            <StatCard
+              title="Properties Available"
+              value={stats?.properties_available || 0}
+              icon="home"
+              color="#ec4899"
+              onPress={() => router.push('/(tabs)/properties')}
+              isSmall
+            />
+          </View>
+          <View style={styles.halfWidth}>
+            <StatCard
+              title="Bookings This Month"
+              value={stats?.total_bookings_month || 0}
+              icon="document-text"
+              color="#14b8a6"
+              onPress={() => router.push('/bookings')}
+              isSmall
+            />
+          </View>
+        </View>
+
         <StatCard
-          title="Active Deals"
-          value={stats?.active_deals || 0}
-          icon="trending-up"
-          color="#3b82f6"
-          onPress={() => router.push('/(tabs)/leads')}
-        />
-        <StatCard
-          title="Closed This Month"
-          value={stats?.closed_deals_month || 0}
-          icon="checkmark-circle"
-          color="#06b6d4"
-          onPress={() => router.push('/(tabs)/leads')}
+          title="Commission Earned This Month"
+          value={formatCurrency(stats?.commission_earned_month || 0)}
+          icon="wallet"
+          color="#f97316"
+          onPress={() => router.push('/bookings')}
         />
       </View>
 
@@ -139,8 +191,15 @@ export default function HomeScreen() {
           style={styles.actionButton}
           onPress={() => router.push('/add-lead')}
         >
-          <Ionicons name="add-circle" size={24} color="#fff" />
+          <Ionicons name="person-add" size={20} color="#fff" />
           <Text style={styles.actionButtonText}>Add New Lead</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.actionButton, { backgroundColor: '#8b5cf6' }]}
+          onPress={() => router.push('/add-property')}
+        >
+          <Ionicons name="home" size={20} color="#fff" />
+          <Text style={styles.actionButtonText}>Add Property</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
@@ -190,6 +249,15 @@ const styles = StyleSheet.create({
   statsContainer: {
     padding: 16,
   },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#1f2937',
+    marginBottom: 12,
+  },
+  sectionMargin: {
+    marginTop: 16,
+  },
   statCard: {
     backgroundColor: '#fff',
     borderRadius: 12,
@@ -201,6 +269,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 4,
     elevation: 3,
+  },
+  statCardSmall: {
+    padding: 12,
   },
   statHeader: {
     flexDirection: 'row',
@@ -220,19 +291,26 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#1f2937',
   },
+  statValueSmall: {
+    fontSize: 24,
+  },
   statTitle: {
     fontSize: 14,
     color: '#6b7280',
     fontWeight: '500',
   },
+  statTitleSmall: {
+    fontSize: 12,
+  },
+  row: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  halfWidth: {
+    flex: 1,
+  },
   quickActions: {
     padding: 16,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#1f2937',
-    marginBottom: 12,
   },
   actionButton: {
     backgroundColor: '#2563eb',
@@ -241,6 +319,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 12,
   },
   actionButtonText: {
     color: '#fff',
