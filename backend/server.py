@@ -44,23 +44,17 @@ logger = logging.getLogger(__name__)
 
 # ==================== MODELS ====================
 
+# User Models
 class User(BaseModel):
     id: Optional[str] = None
     username: str
     name: str
-    role: str  # "agent" or "manager"
+    role: str
     phone: Optional[str] = None
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 class UserInDB(User):
     password_hash: str
-
-class UserCreate(BaseModel):
-    username: str
-    password: str
-    name: str
-    role: str
-    phone: Optional[str] = None
 
 class LoginRequest(BaseModel):
     username: str
@@ -71,18 +65,19 @@ class LoginResponse(BaseModel):
     token_type: str
     user: User
 
+# Lead Models
 class Lead(BaseModel):
     id: Optional[str] = None
     name: str
     phone: str
     budget: float
     location: str
-    property_type: str  # "flat", "villa", "plot"
-    source: str  # "call", "whatsapp", "ad", "referral"
-    status: str = "new"  # "new", "contacted", "site_visit_done", "negotiation", "booked", "closed"
+    property_type: str
+    source: str
+    status: str = "new"
     notes: Optional[str] = None
     follow_up_date: Optional[datetime] = None
-    created_by: str  # user_id
+    created_by: str
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
@@ -108,12 +103,122 @@ class LeadUpdate(BaseModel):
     notes: Optional[str] = None
     follow_up_date: Optional[datetime] = None
 
+# Property Models
+class Property(BaseModel):
+    id: Optional[str] = None
+    name: str
+    location: str
+    price: float
+    area: float  # in sq ft
+    property_type: str  # "flat", "villa", "plot"
+    bhk: Optional[str] = None  # "1BHK", "2BHK", "3BHK", etc
+    description: Optional[str] = None
+    amenities: Optional[List[str]] = []
+    photos: Optional[List[str]] = []  # base64 encoded
+    status: str = "available"  # "available", "booked", "sold"
+    created_by: str
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+class PropertyCreate(BaseModel):
+    name: str
+    location: str
+    price: float
+    area: float
+    property_type: str
+    bhk: Optional[str] = None
+    description: Optional[str] = None
+    amenities: Optional[List[str]] = []
+    photos: Optional[List[str]] = []
+    status: str = "available"
+
+class PropertyUpdate(BaseModel):
+    name: Optional[str] = None
+    location: Optional[str] = None
+    price: Optional[float] = None
+    area: Optional[float] = None
+    property_type: Optional[str] = None
+    bhk: Optional[str] = None
+    description: Optional[str] = None
+    amenities: Optional[List[str]] = None
+    photos: Optional[List[str]] = None
+    status: Optional[str] = None
+
+# Site Visit Models
+class SiteVisit(BaseModel):
+    id: Optional[str] = None
+    lead_id: str
+    property_id: str
+    scheduled_date: datetime
+    status: str = "scheduled"  # "scheduled", "completed", "cancelled"
+    feedback: Optional[str] = None
+    interested: Optional[bool] = None
+    created_by: str
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+class SiteVisitCreate(BaseModel):
+    lead_id: str
+    property_id: str
+    scheduled_date: datetime
+    status: str = "scheduled"
+
+class SiteVisitUpdate(BaseModel):
+    scheduled_date: Optional[datetime] = None
+    status: Optional[str] = None
+    feedback: Optional[str] = None
+    interested: Optional[bool] = None
+
+# Booking Models
+class Booking(BaseModel):
+    id: Optional[str] = None
+    lead_id: str
+    property_id: str
+    booking_amount: float
+    total_amount: float
+    pending_amount: float
+    payment_mode: str  # "cash", "cheque", "bank_transfer", "upi"
+    booking_date: datetime
+    agent_commission_percent: float = 2.0
+    agent_commission_amount: float = 0.0
+    documents: Optional[List[str]] = []  # base64 encoded
+    status: str = "booked"  # "booked", "completed", "cancelled"
+    notes: Optional[str] = None
+    created_by: str
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+class BookingCreate(BaseModel):
+    lead_id: str
+    property_id: str
+    booking_amount: float
+    total_amount: float
+    payment_mode: str
+    booking_date: datetime
+    agent_commission_percent: float = 2.0
+    documents: Optional[List[str]] = []
+    notes: Optional[str] = None
+
+class BookingUpdate(BaseModel):
+    booking_amount: Optional[float] = None
+    total_amount: Optional[float] = None
+    payment_mode: Optional[str] = None
+    booking_date: Optional[datetime] = None
+    agent_commission_percent: Optional[float] = None
+    documents: Optional[List[str]] = None
+    status: Optional[str] = None
+    notes: Optional[str] = None
+
+# Dashboard Models
 class DashboardStats(BaseModel):
     new_leads_today: int
     follow_ups_today: int
     site_visits_today: int
     active_deals: int
     closed_deals_month: int
+    properties_available: int
+    total_bookings_month: int
+    commission_earned_month: float
 
 # ==================== HELPER FUNCTIONS ====================
 
@@ -212,7 +317,6 @@ async def get_leads(
 ):
     query = {}
     
-    # Agents see only their leads, managers see all
     if current_user.role == "agent":
         query["created_by"] = current_user.id
     
@@ -237,7 +341,6 @@ async def get_lead(lead_id: str, current_user: User = Depends(get_current_user))
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
     
-    # Check permission
     if current_user.role == "agent" and lead["created_by"] != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized to view this lead")
     
@@ -260,7 +363,6 @@ async def update_lead(
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
     
-    # Check permission
     if current_user.role == "agent" and lead["created_by"] != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized to update this lead")
     
@@ -275,6 +377,317 @@ async def update_lead(
     
     return Lead(**updated_lead)
 
+# ==================== PROPERTY ENDPOINTS ====================
+
+@api_router.post("/properties", response_model=Property)
+async def create_property(property_data: PropertyCreate, current_user: User = Depends(get_current_user)):
+    property_dict = property_data.dict()
+    property_dict["created_by"] = current_user.id
+    property_dict["created_at"] = datetime.utcnow()
+    property_dict["updated_at"] = datetime.utcnow()
+    
+    result = await db.properties.insert_one(property_dict)
+    property_dict["id"] = str(result.inserted_id)
+    
+    return Property(**property_dict)
+
+@api_router.get("/properties", response_model=List[Property])
+async def get_properties(
+    status: Optional[str] = None,
+    property_type: Optional[str] = None,
+    min_price: Optional[float] = None,
+    max_price: Optional[float] = None,
+    location: Optional[str] = None,
+    current_user: User = Depends(get_current_user)
+):
+    query = {}
+    
+    if status:
+        query["status"] = status
+    if property_type:
+        query["property_type"] = property_type
+    if min_price is not None:
+        query.setdefault("price", {})["$gte"] = min_price
+    if max_price is not None:
+        query.setdefault("price", {})["$lte"] = max_price
+    if location:
+        query["location"] = {"$regex": location, "$options": "i"}
+    
+    properties = await db.properties.find(query).sort("created_at", -1).to_list(1000)
+    
+    for prop in properties:
+        prop["id"] = str(prop["_id"])
+        del prop["_id"]
+    
+    return [Property(**prop) for prop in properties]
+
+@api_router.get("/properties/{property_id}", response_model=Property)
+async def get_property(property_id: str, current_user: User = Depends(get_current_user)):
+    try:
+        prop = await db.properties.find_one({"_id": ObjectId(property_id)})
+    except:
+        raise HTTPException(status_code=404, detail="Property not found")
+    
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+    
+    prop["id"] = str(prop["_id"])
+    del prop["_id"]
+    
+    return Property(**prop)
+
+@api_router.put("/properties/{property_id}", response_model=Property)
+async def update_property(
+    property_id: str,
+    property_data: PropertyUpdate,
+    current_user: User = Depends(get_current_user)
+):
+    try:
+        prop = await db.properties.find_one({"_id": ObjectId(property_id)})
+    except:
+        raise HTTPException(status_code=404, detail="Property not found")
+    
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+    
+    update_dict = {k: v for k, v in property_data.dict().items() if v is not None}
+    update_dict["updated_at"] = datetime.utcnow()
+    
+    await db.properties.update_one({"_id": ObjectId(property_id)}, {"$set": update_dict})
+    
+    updated_prop = await db.properties.find_one({"_id": ObjectId(property_id)})
+    updated_prop["id"] = str(updated_prop["_id"])
+    del updated_prop["_id"]
+    
+    return Property(**updated_prop)
+
+@api_router.delete("/properties/{property_id}")
+async def delete_property(property_id: str, current_user: User = Depends(get_current_user)):
+    if current_user.role != "manager":
+        raise HTTPException(status_code=403, detail="Only managers can delete properties")
+    
+    try:
+        result = await db.properties.delete_one({"_id": ObjectId(property_id)})
+    except:
+        raise HTTPException(status_code=404, detail="Property not found")
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Property not found")
+    
+    return {"message": "Property deleted successfully"}
+
+# ==================== SITE VISIT ENDPOINTS ====================
+
+@api_router.post("/site-visits", response_model=SiteVisit)
+async def create_site_visit(visit_data: SiteVisitCreate, current_user: User = Depends(get_current_user)):
+    visit_dict = visit_data.dict()
+    visit_dict["created_by"] = current_user.id
+    visit_dict["created_at"] = datetime.utcnow()
+    visit_dict["updated_at"] = datetime.utcnow()
+    
+    result = await db.site_visits.insert_one(visit_dict)
+    visit_dict["id"] = str(result.inserted_id)
+    
+    return SiteVisit(**visit_dict)
+
+@api_router.get("/site-visits", response_model=List[SiteVisit])
+async def get_site_visits(
+    lead_id: Optional[str] = None,
+    property_id: Optional[str] = None,
+    status: Optional[str] = None,
+    current_user: User = Depends(get_current_user)
+):
+    query = {}
+    
+    if current_user.role == "agent":
+        query["created_by"] = current_user.id
+    
+    if lead_id:
+        query["lead_id"] = lead_id
+    if property_id:
+        query["property_id"] = property_id
+    if status:
+        query["status"] = status
+    
+    visits = await db.site_visits.find(query).sort("scheduled_date", -1).to_list(1000)
+    
+    for visit in visits:
+        visit["id"] = str(visit["_id"])
+        del visit["_id"]
+    
+    return [SiteVisit(**visit) for visit in visits]
+
+@api_router.get("/site-visits/{visit_id}", response_model=SiteVisit)
+async def get_site_visit(visit_id: str, current_user: User = Depends(get_current_user)):
+    try:
+        visit = await db.site_visits.find_one({"_id": ObjectId(visit_id)})
+    except:
+        raise HTTPException(status_code=404, detail="Site visit not found")
+    
+    if not visit:
+        raise HTTPException(status_code=404, detail="Site visit not found")
+    
+    if current_user.role == "agent" and visit["created_by"] != current_user.id:
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    visit["id"] = str(visit["_id"])
+    del visit["_id"]
+    
+    return SiteVisit(**visit)
+
+@api_router.put("/site-visits/{visit_id}", response_model=SiteVisit)
+async def update_site_visit(
+    visit_id: str,
+    visit_data: SiteVisitUpdate,
+    current_user: User = Depends(get_current_user)
+):
+    try:
+        visit = await db.site_visits.find_one({"_id": ObjectId(visit_id)})
+    except:
+        raise HTTPException(status_code=404, detail="Site visit not found")
+    
+    if not visit:
+        raise HTTPException(status_code=404, detail="Site visit not found")
+    
+    if current_user.role == "agent" and visit["created_by"] != current_user.id:
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    update_dict = {k: v for k, v in visit_data.dict().items() if v is not None}
+    update_dict["updated_at"] = datetime.utcnow()
+    
+    await db.site_visits.update_one({"_id": ObjectId(visit_id)}, {"$set": update_dict})
+    
+    updated_visit = await db.site_visits.find_one({"_id": ObjectId(visit_id)})
+    updated_visit["id"] = str(updated_visit["_id"])
+    del updated_visit["_id"]
+    
+    return SiteVisit(**updated_visit)
+
+# ==================== BOOKING ENDPOINTS ====================
+
+@api_router.post("/bookings", response_model=Booking)
+async def create_booking(booking_data: BookingCreate, current_user: User = Depends(get_current_user)):
+    booking_dict = booking_data.dict()
+    booking_dict["created_by"] = current_user.id
+    booking_dict["created_at"] = datetime.utcnow()
+    booking_dict["updated_at"] = datetime.utcnow()
+    
+    # Calculate derived fields
+    booking_dict["pending_amount"] = booking_dict["total_amount"] - booking_dict["booking_amount"]
+    booking_dict["agent_commission_amount"] = (
+        booking_dict["total_amount"] * booking_dict["agent_commission_percent"] / 100
+    )
+    
+    result = await db.bookings.insert_one(booking_dict)
+    booking_dict["id"] = str(result.inserted_id)
+    
+    # Update property status to booked
+    await db.properties.update_one(
+        {"_id": ObjectId(booking_dict["property_id"])},
+        {"$set": {"status": "booked", "updated_at": datetime.utcnow()}}
+    )
+    
+    # Update lead status to booked
+    await db.leads.update_one(
+        {"_id": ObjectId(booking_dict["lead_id"])},
+        {"$set": {"status": "booked", "updated_at": datetime.utcnow()}}
+    )
+    
+    return Booking(**booking_dict)
+
+@api_router.get("/bookings", response_model=List[Booking])
+async def get_bookings(
+    lead_id: Optional[str] = None,
+    property_id: Optional[str] = None,
+    status: Optional[str] = None,
+    current_user: User = Depends(get_current_user)
+):
+    query = {}
+    
+    if current_user.role == "agent":
+        query["created_by"] = current_user.id
+    
+    if lead_id:
+        query["lead_id"] = lead_id
+    if property_id:
+        query["property_id"] = property_id
+    if status:
+        query["status"] = status
+    
+    bookings = await db.bookings.find(query).sort("booking_date", -1).to_list(1000)
+    
+    for booking in bookings:
+        booking["id"] = str(booking["_id"])
+        del booking["_id"]
+    
+    return [Booking(**booking) for booking in bookings]
+
+@api_router.get("/bookings/{booking_id}", response_model=Booking)
+async def get_booking(booking_id: str, current_user: User = Depends(get_current_user)):
+    try:
+        booking = await db.bookings.find_one({"_id": ObjectId(booking_id)})
+    except:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    
+    if current_user.role == "agent" and booking["created_by"] != current_user.id:
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    booking["id"] = str(booking["_id"])
+    del booking["_id"]
+    
+    return Booking(**booking)
+
+@api_router.put("/bookings/{booking_id}", response_model=Booking)
+async def update_booking(
+    booking_id: str,
+    booking_data: BookingUpdate,
+    current_user: User = Depends(get_current_user)
+):
+    try:
+        booking = await db.bookings.find_one({"_id": ObjectId(booking_id)})
+    except:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    
+    if current_user.role == "agent" and booking["created_by"] != current_user.id:
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    update_dict = {k: v for k, v in booking_data.dict().items() if v is not None}
+    update_dict["updated_at"] = datetime.utcnow()
+    
+    # Recalculate if amounts changed
+    if "total_amount" in update_dict or "booking_amount" in update_dict:
+        total = update_dict.get("total_amount", booking["total_amount"])
+        booked = update_dict.get("booking_amount", booking["booking_amount"])
+        update_dict["pending_amount"] = total - booked
+        
+        commission_percent = update_dict.get("agent_commission_percent", booking["agent_commission_percent"])
+        update_dict["agent_commission_amount"] = total * commission_percent / 100
+    
+    await db.bookings.update_one({"_id": ObjectId(booking_id)}, {"$set": update_dict})
+    
+    # Update property status if booking completed
+    if update_dict.get("status") == "completed":
+        await db.properties.update_one(
+            {"_id": ObjectId(booking["property_id"])},
+            {"$set": {"status": "sold", "updated_at": datetime.utcnow()}}
+        )
+        await db.leads.update_one(
+            {"_id": ObjectId(booking["lead_id"])},
+            {"$set": {"status": "closed", "updated_at": datetime.utcnow()}}
+        )
+    
+    updated_booking = await db.bookings.find_one({"_id": ObjectId(booking_id)})
+    updated_booking["id"] = str(updated_booking["_id"])
+    del updated_booking["_id"]
+    
+    return Booking(**updated_booking)
+
 # ==================== DASHBOARD ENDPOINTS ====================
 
 @api_router.get("/dashboard/stats", response_model=DashboardStats)
@@ -283,11 +696,8 @@ async def get_dashboard_stats(current_user: User = Depends(get_current_user)):
     if current_user.role == "agent":
         query["created_by"] = current_user.id
     
-    # Today's date range
     today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     today_end = today_start + timedelta(days=1)
-    
-    # Month start
     month_start = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     
     # New leads today
@@ -302,10 +712,14 @@ async def get_dashboard_stats(current_user: User = Depends(get_current_user)):
         "follow_up_date": {"$gte": today_start, "$lt": today_end}
     })
     
-    # Site visits today (we'll implement this in Phase 2, for now return 0)
-    site_visits_today = 0
+    # Site visits today
+    site_visits_today = await db.site_visits.count_documents({
+        **query,
+        "scheduled_date": {"$gte": today_start, "$lt": today_end},
+        "status": {"$ne": "cancelled"}
+    })
     
-    # Active deals (status: contacted, site_visit_done, negotiation)
+    # Active deals
     active_deals = await db.leads.count_documents({
         **query,
         "status": {"$in": ["contacted", "site_visit_done", "negotiation"]}
@@ -318,211 +732,229 @@ async def get_dashboard_stats(current_user: User = Depends(get_current_user)):
         "updated_at": {"$gte": month_start}
     })
     
+    # Properties available
+    prop_query = {} if current_user.role == "manager" else query
+    properties_available = await db.properties.count_documents({
+        **prop_query,
+        "status": "available"
+    })
+    
+    # Total bookings this month
+    total_bookings_month = await db.bookings.count_documents({
+        **query,
+        "booking_date": {"$gte": month_start}
+    })
+    
+    # Commission earned this month
+    bookings = await db.bookings.find({
+        **query,
+        "booking_date": {"$gte": month_start}
+    }).to_list(1000)
+    
+    commission_earned_month = sum(b.get("agent_commission_amount", 0) for b in bookings)
+    
     return DashboardStats(
         new_leads_today=new_leads_today,
         follow_ups_today=follow_ups_today,
         site_visits_today=site_visits_today,
         active_deals=active_deals,
-        closed_deals_month=closed_deals_month
+        closed_deals_month=closed_deals_month,
+        properties_available=properties_available,
+        total_bookings_month=total_bookings_month,
+        commission_earned_month=commission_earned_month
     )
 
 # ==================== SEED DATA ENDPOINT ====================
 
-@api_router.post("/seed-data")
-async def seed_data():
-    # Check if data already exists
-    user_count = await db.users.count_documents({})
-    if user_count > 0:
-        return {"message": "Data already seeded"}
+@api_router.post("/seed-phase2-data")
+async def seed_phase2_data():
+    # Check if already seeded
+    prop_count = await db.properties.count_documents({})
+    if prop_count > 0:
+        return {"message": "Phase 2 data already seeded"}
     
-    # Create users
-    users = [
-        {
-            "username": "agent1",
-            "password_hash": get_password_hash("password123"),
-            "name": "Rajesh Kumar",
-            "role": "agent",
-            "phone": "+919876543210",
-            "created_at": datetime.utcnow()
-        },
-        {
-            "username": "agent2",
-            "password_hash": get_password_hash("password123"),
-            "name": "Priya Sharma",
-            "role": "agent",
-            "phone": "+919876543211",
-            "created_at": datetime.utcnow()
-        },
-        {
-            "username": "manager1",
-            "password_hash": get_password_hash("password123"),
-            "name": "Amit Patel",
-            "role": "manager",
-            "phone": "+919876543212",
-            "created_at": datetime.utcnow()
-        }
-    ]
+    # Get existing users
+    users = await db.users.find().to_list(10)
+    user_ids = [str(u["_id"]) for u in users]
     
-    user_results = await db.users.insert_many(users)
-    user_ids = [str(id) for id in user_results.inserted_ids]
+    if len(user_ids) < 2:
+        return {"error": "Please seed Phase 1 data first (users and leads)"}
     
-    # Create sample leads
-    leads = [
+    # Create properties
+    properties = [
         {
-            "name": "Suresh Reddy",
-            "phone": "+919988776655",
-            "budget": 5000000,
+            "name": "Greenview Apartments",
             "location": "Whitefield",
+            "price": 6500000,
+            "area": 1200,
             "property_type": "flat",
-            "source": "whatsapp",
-            "status": "new",
-            "notes": "Interested in 2BHK",
-            "follow_up_date": datetime.utcnow() + timedelta(days=1),
+            "bhk": "2BHK",
+            "description": "Modern 2BHK apartment with all amenities",
+            "amenities": ["Gym", "Swimming Pool", "Parking", "Security"],
+            "photos": [],
+            "status": "available",
             "created_by": user_ids[0],
             "created_at": datetime.utcnow(),
             "updated_at": datetime.utcnow()
         },
         {
-            "name": "Meena Iyer",
-            "phone": "+919988776656",
-            "budget": 8000000,
+            "name": "Skyline Residency",
             "location": "Koramangala",
-            "property_type": "villa",
-            "source": "ad",
-            "status": "contacted",
-            "notes": "Looking for 3BHK villa with garden",
-            "follow_up_date": datetime.utcnow(),
+            "price": 8500000,
+            "area": 1500,
+            "property_type": "flat",
+            "bhk": "3BHK",
+            "description": "Luxury 3BHK with city view",
+            "amenities": ["Club House", "Gym", "Garden", "Play Area"],
+            "photos": [],
+            "status": "available",
             "created_by": user_ids[0],
-            "created_at": datetime.utcnow() - timedelta(days=2),
+            "created_at": datetime.utcnow(),
             "updated_at": datetime.utcnow()
         },
         {
-            "name": "Vikram Singh",
-            "phone": "+919988776657",
-            "budget": 3000000,
+            "name": "Villa Paradise",
+            "location": "HSR Layout",
+            "price": 15000000,
+            "area": 3000,
+            "property_type": "villa",
+            "bhk": "4BHK",
+            "description": "Spacious independent villa with garden",
+            "amenities": ["Private Garden", "Parking", "Terrace", "Modular Kitchen"],
+            "photos": [],
+            "status": "available",
+            "created_by": user_ids[1],
+            "created_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow()
+        },
+        {
+            "name": "Plot Near ITPL",
             "location": "Marathahalli",
+            "price": 3500000,
+            "area": 1200,
             "property_type": "plot",
-            "source": "referral",
-            "status": "site_visit_done",
-            "notes": "Visited plot near ITPL",
-            "follow_up_date": datetime.utcnow() + timedelta(days=2),
+            "bhk": None,
+            "description": "DTCP approved plot near IT corridor",
+            "amenities": ["Gated Community", "Water Supply", "Electricity"],
+            "photos": [],
+            "status": "available",
             "created_by": user_ids[0],
+            "created_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow()
+        },
+        {
+            "name": "Elite Towers",
+            "location": "Indiranagar",
+            "price": 7000000,
+            "area": 1350,
+            "property_type": "flat",
+            "bhk": "2BHK",
+            "description": "Premium apartment in prime location",
+            "amenities": ["Gym", "Swimming Pool", "Power Backup", "Elevator"],
+            "photos": [],
+            "status": "booked",
+            "created_by": user_ids[1],
+            "created_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow()
+        },
+        {
+            "name": "Garden View Villa",
+            "location": "JP Nagar",
+            "price": 18000000,
+            "area": 3500,
+            "property_type": "villa",
+            "bhk": "5BHK",
+            "description": "Luxury villa with landscaped garden",
+            "amenities": ["Private Garden", "Pool", "Gym", "Smart Home"],
+            "photos": [],
+            "status": "available",
+            "created_by": user_ids[1],
+            "created_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow()
+        }
+    ]
+    
+    prop_results = await db.properties.insert_many(properties)
+    prop_ids = [str(id) for id in prop_results.inserted_ids]
+    
+    # Get existing leads
+    leads = await db.leads.find().to_list(20)
+    lead_ids = [str(l["_id"]) for l in leads[:6]]
+    
+    # Create site visits
+    site_visits = [
+        {
+            "lead_id": lead_ids[0],
+            "property_id": prop_ids[0],
+            "scheduled_date": datetime.utcnow() + timedelta(days=1, hours=10),
+            "status": "scheduled",
+            "feedback": None,
+            "interested": None,
+            "created_by": user_ids[0],
+            "created_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow()
+        },
+        {
+            "lead_id": lead_ids[1],
+            "property_id": prop_ids[1],
+            "scheduled_date": datetime.utcnow() + timedelta(hours=2),
+            "status": "scheduled",
+            "feedback": None,
+            "interested": None,
+            "created_by": user_ids[0],
+            "created_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow()
+        },
+        {
+            "lead_id": lead_ids[2],
+            "property_id": prop_ids[2],
+            "scheduled_date": datetime.utcnow() - timedelta(days=2),
+            "status": "completed",
+            "feedback": "Client liked the property, ready to proceed",
+            "interested": True,
+            "created_by": user_ids[0],
+            "created_at": datetime.utcnow() - timedelta(days=3),
+            "updated_at": datetime.utcnow()
+        }
+    ]
+    
+    await db.site_visits.insert_many(site_visits)
+    
+    # Create bookings
+    bookings = [
+        {
+            "lead_id": lead_ids[3],
+            "property_id": prop_ids[4],
+            "booking_amount": 700000,
+            "total_amount": 7000000,
+            "pending_amount": 6300000,
+            "payment_mode": "bank_transfer",
+            "booking_date": datetime.utcnow() - timedelta(days=5),
+            "agent_commission_percent": 2.0,
+            "agent_commission_amount": 140000,
+            "documents": [],
+            "status": "booked",
+            "notes": "Token amount received",
+            "created_by": user_ids[1],
             "created_at": datetime.utcnow() - timedelta(days=5),
             "updated_at": datetime.utcnow()
-        },
-        {
-            "name": "Lakshmi Nair",
-            "phone": "+919988776658",
-            "budget": 6500000,
-            "location": "Indiranagar",
-            "property_type": "flat",
-            "source": "call",
-            "status": "negotiation",
-            "notes": "Price negotiation ongoing",
-            "follow_up_date": datetime.utcnow(),
-            "created_by": user_ids[1],
-            "created_at": datetime.utcnow() - timedelta(days=7),
-            "updated_at": datetime.utcnow()
-        },
-        {
-            "name": "Ramesh Gupta",
-            "phone": "+919988776659",
-            "budget": 12000000,
-            "location": "HSR Layout",
-            "property_type": "villa",
-            "source": "ad",
-            "status": "booked",
-            "notes": "Token amount paid",
-            "follow_up_date": None,
-            "created_by": user_ids[1],
-            "created_at": datetime.utcnow() - timedelta(days=10),
-            "updated_at": datetime.utcnow() - timedelta(days=1)
-        },
-        {
-            "name": "Divya Krishnan",
-            "phone": "+919988776660",
-            "budget": 4500000,
-            "location": "Electronic City",
-            "property_type": "flat",
-            "source": "whatsapp",
-            "status": "closed",
-            "notes": "Deal closed, registration done",
-            "follow_up_date": None,
-            "created_by": user_ids[1],
-            "created_at": datetime.utcnow() - timedelta(days=20),
-            "updated_at": datetime.utcnow() - timedelta(days=2)
-        },
-        {
-            "name": "Karthik Rao",
-            "phone": "+919988776661",
-            "budget": 7000000,
-            "location": "Jayanagar",
-            "property_type": "flat",
-            "source": "referral",
-            "status": "new",
-            "notes": "Friend referred, needs 3BHK",
-            "follow_up_date": datetime.utcnow(),
-            "created_by": user_ids[0],
-            "created_at": datetime.utcnow(),
-            "updated_at": datetime.utcnow()
-        },
-        {
-            "name": "Anita Desai",
-            "phone": "+919988776662",
-            "budget": 15000000,
-            "location": "JP Nagar",
-            "property_type": "villa",
-            "source": "call",
-            "status": "contacted",
-            "notes": "High-value client, luxury villa",
-            "follow_up_date": datetime.utcnow() + timedelta(days=1),
-            "created_by": user_ids[1],
-            "created_at": datetime.utcnow() - timedelta(days=1),
-            "updated_at": datetime.utcnow()
-        },
-        {
-            "name": "Mohit Agarwal",
-            "phone": "+919988776663",
-            "budget": 2500000,
-            "location": "Yelahanka",
-            "property_type": "plot",
-            "source": "ad",
-            "status": "new",
-            "notes": "Looking for investment plot",
-            "follow_up_date": datetime.utcnow() + timedelta(days=3),
-            "created_by": user_ids[0],
-            "created_at": datetime.utcnow(),
-            "updated_at": datetime.utcnow()
-        },
-        {
-            "name": "Sneha Menon",
-            "phone": "+919988776664",
-            "budget": 9000000,
-            "location": "Bellandur",
-            "property_type": "flat",
-            "source": "whatsapp",
-            "status": "closed",
-            "notes": "Deal completed this month",
-            "follow_up_date": None,
-            "created_by": user_ids[1],
-            "created_at": datetime.utcnow() - timedelta(days=15),
-            "updated_at": datetime.utcnow() - timedelta(days=5)
         }
     ]
     
-    await db.leads.insert_many(leads)
+    await db.bookings.insert_many(bookings)
     
     return {
-        "message": "Sample data seeded successfully",
-        "users": 3,
-        "leads": 10
+        "message": "Phase 2 data seeded successfully",
+        "properties": len(properties),
+        "site_visits": len(site_visits),
+        "bookings": len(bookings)
     }
 
 # ==================== ROOT ROUTES ====================
 
 @api_router.get("/")
 async def root():
-    return {"message": "Trendy Vastu API", "version": "1.0"}
+    return {"message": "Trendy Vastu API - Phase 2", "version": "2.0"}
 
 # Include the router in the main app
 app.include_router(api_router)
