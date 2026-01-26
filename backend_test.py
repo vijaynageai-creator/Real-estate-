@@ -46,18 +46,24 @@ class APITester:
             
         try:
             if method.upper() == "GET":
-                response = self.session.get(url, headers=headers)
+                response = self.session.get(url, headers=headers, timeout=30)
             elif method.upper() == "POST":
-                response = self.session.post(url, json=data, headers=headers)
+                response = self.session.post(url, json=data, headers=headers, timeout=30)
             elif method.upper() == "PUT":
-                response = self.session.put(url, json=data, headers=headers)
+                response = self.session.put(url, json=data, headers=headers, timeout=30)
             else:
                 raise ValueError(f"Unsupported method: {method}")
                 
             return response
             
+        except requests.exceptions.Timeout:
+            print(f"❌ Timeout for {method} {endpoint}")
+            return None
+        except requests.exceptions.ConnectionError as e:
+            print(f"❌ Connection error for {method} {endpoint}: {str(e)}")
+            return None
         except requests.exceptions.RequestException as e:
-            print(f"❌ Network error for {method} {endpoint}: {str(e)}")
+            print(f"❌ Request error for {method} {endpoint}: {str(e)}")
             return None
     
     def test_authentication(self):
