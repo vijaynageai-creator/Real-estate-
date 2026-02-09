@@ -952,11 +952,182 @@ async def seed_phase2_data():
         "bookings": len(bookings)
     }
 
-# ==================== ROOT ROUTES ====================
+# ==================== ADVANCED PROPERTY SEARCH ====================
 
-@api_router.get("/")
-async def root():
-    return {"message": "Trendy Vastu API - Phase 2", "version": "2.0"}
+@api_router.get("/properties/search/advanced", response_model=List[Property])
+async def advanced_property_search(
+    property_type: Optional[str] = None,
+    bhk: Optional[str] = None,
+    location: Optional[str] = None,
+    min_price: Optional[float] = None,
+    max_price: Optional[float] = None,
+    status: Optional[str] = None,
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Advanced search for properties with multiple filters
+    Agents can use this to quickly find properties matching customer requirements
+    """
+    query = {}
+    
+    if property_type:
+        query["property_type"] = property_type
+    
+    if bhk:
+        query["bhk"] = bhk
+    
+    if location:
+        # Case-insensitive search for location
+        query["location"] = {"$regex": location, "$options": "i"}
+    
+    if min_price is not None or max_price is not None:
+        query["price"] = {}
+        if min_price is not None:
+            query["price"]["$gte"] = min_price
+        if max_price is not None:
+            query["price"]["$lte"] = max_price
+    
+    if status:
+        query["status"] = status
+    else:
+        # By default, only show available properties
+        query["status"] = "available"
+    
+    properties = await db.properties.find(query).sort("price", 1).to_list(1000)
+    
+    for prop in properties:
+        prop["id"] = str(prop["_id"])
+        del prop["_id"]
+    
+    return [Property(**prop) for prop in properties]
+
+# ==================== EXCEL IMPORT FOR LEADS ====================
+
+@api_router.post("/leads/import-excel")
+async def import_leads_from_excel(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Import leads from Excel file
+    Expected columns: Name, Phone, Budget, Location, Property Type, Source, Status, Notes, Follow Up Date
+    """
+    
+    if not file.filename.endswith(('.xlsx', '.xls')):
+        raise HTTPException(status_code=400, detail="File must be Excel format (.xlsx or .xls)")
+    
+    try:
+        # Read Excel file
+        contents = await file.read()
+        df = pd.read_excel(io.BytesIO(contents))
+        
+        # Validate required columns
+        required_columns = ['Name', 'Phone', 'Budget', 'Location', 'Property Type', 'Source']
+        missing_columns = [col for col in required_columns if col not in df.columns]
+        
+        if missing_columns:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Missing required columns: {', '.join(missing_columns)}"
+            )
+        
+        # Process each row
+        leads_created = 0
+        errors = []
+        
+        for index, row in df.iterrows():
+            try:
+                # Prepare lead data
+                lead_data = {
+                    "name": str(row['Name']).strip(),
+                    "phone": str(row['Phone']).strip(),
+                    "budget": float(row['Budget']),
+                    "location": str(row['Location']).strip(),
+                    "property_type": str(row['Property Type']).strip().lower(),
+                    "source": str(row['Source']).strip().lower(),
+                    "status": str(row.get('Status', 'new')).strip().lower() if pd.notna(row.get('Status')) else 'new',
+                    "notes": str(row.get('Notes', '')).strip() if pd.notna(row.get('Notes')) else None,
+                    "follow_up_date": None,
+                    "created_by": current_user.id,
+                    "created_at": datetime.utcnow(),
+                    "updated_at": datetime.utcnow()
+                }
+                
+                # Parse follow-up date if provided
+                if 'Follow Up Date' in df.columns and pd.notna(row.get('Follow Up Date')):
+                    try:
+                        follow_up = pd.to_datetime(row['Follow Up Date'])
+                        lead_data["follow_up_date"] = follow_up.to_pydatetime()
+                    except:
+                        pass
+                
+                # Validate property type
+                if lead_data["property_type"] not in ['flat', 'villa', 'plot']:
+                    lead_data["property_type"] = 'flat'
+                
+                # Validate source
+                if lead_data["source"] not in ['call', 'whatsapp', 'ad', 'referral']:
+                    lead_data["source"] = 'call'
+                
+                # Validate status
+                valid_statuses = ['new', 'contacted', 'site_visit_done', 'negotiation', 'booked', 'closed']
+                if lead_data["status"] not in valid_statuses:
+                    lead_data["status"] = 'new'
+                
+                # Insert lead
+                await db.leads.insert_one(lead_data)
+                leads_created += 1
+                
+            except Exception as e:
+                errors.append(f"Row {index + 2}: {str(e)}")
+        
+        return {
+            "success": True,
+            "message": f"Successfully imported {leads_created} leads",
+            "leads_created": leads_created,
+            "total_rows": len(df),
+            "errors": errors if errors else None
+        }
+        
+    except pd.errors.EmptyDataError:
+        raise HTTPException(status_code=400, detail="Excel file is empty")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error processing Excel file: {str(e)}")
+
+@api_router.get("/leads/download-template")
+async def download_excel_template(current_user: User = Depends(get_current_user)):
+    """
+    Download Excel template for lead import
+    """
+    # Create sample data
+    sample_data = {
+        'Name': ['Rahul Sharma', 'Priya Gupta'],
+        'Phone': ['+919876543210', '+919876543211'],
+        'Budget': [5000000, 8000000],
+        'Location': ['Whitefield', 'Koramangala'],
+        'Property Type': ['flat', 'villa'],
+        'Source': ['call', 'whatsapp'],
+        'Status': ['new', 'contacted'],
+        'Notes': ['Looking for 2BHK', 'Interested in luxury villa'],
+        'Follow Up Date': ['2026-02-10', '2026-02-12']
+    }
+    
+    df = pd.DataFrame(sample_data)
+    
+    # Create Excel file in memory
+    output = io.BytesIO()
+    with pd.ExcelWriter(output, engine='openpyxl') as writer:
+        df.to_excel(writer, index=False, sheet_name='Leads Template')
+    
+    output.seek(0)
+    
+    from fastapi.responses import StreamingResponse
+    
+    return StreamingResponse(
+        output,
+        media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers={'Content-Disposition': 'attachment; filename=leads_import_template.xlsx'}
+    )
 
 # Include the router in the main app
 app.include_router(api_router)
