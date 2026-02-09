@@ -1099,6 +1099,8 @@ async def download_excel_template(current_user: User = Depends(get_current_user)
     """
     Download Excel template for lead import
     """
+    from fastapi.responses import StreamingResponse
+    
     # Create sample data
     sample_data = {
         'Name': ['Rahul Sharma', 'Priya Gupta'],
@@ -1121,13 +1123,17 @@ async def download_excel_template(current_user: User = Depends(get_current_user)
     
     output.seek(0)
     
-    from fastapi.responses import StreamingResponse
-    
     return StreamingResponse(
         output,
         media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         headers={'Content-Disposition': 'attachment; filename=leads_import_template.xlsx'}
     )
+
+# ==================== ROOT ROUTES ====================
+
+@api_router.get("/")
+async def root():
+    return {"message": "Trendy Vastu API - Phase 2", "version": "2.0"}
 
 # Include the router in the main app
 app.include_router(api_router)
