@@ -201,6 +201,20 @@ export default function HomeScreen() {
           <Ionicons name="home" size={20} color="#fff" />
           <Text style={styles.actionButtonText}>Add Property</Text>
         </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.actionButton, { backgroundColor: '#10b981' }]}
+          onPress={() => router.push('/property-search')}
+        >
+          <Ionicons name="search" size={20} color="#fff" />
+          <Text style={styles.actionButtonText}>Search Properties</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.actionButton, { backgroundColor: '#3b82f6' }]}
+          onPress={() => router.push('/import-leads')}
+        >
+          <Ionicons name="cloud-upload" size={20} color="#fff" />
+          <Text style={styles.actionButtonText}>Import Leads (Excel)</Text>
+        </TouchableOpacity>
       </View>
     </ScrollView>
   );
