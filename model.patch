@@ -1,81 +1,111 @@
-diff --git a/test_result.md b/test_result.md
-index 52f68dd..28a5658 100644
---- a/test_result.md
-+++ b/test_result.md
-@@ -116,6 +116,9 @@ backend:
-       - working: true
-         agent: "main"
-         comment: "JWT-based authentication implemented with bcrypt password hashing. Users can login with username/password. Tested with agent1 and manager1 users successfully."
-+      - working: true
-+        agent: "testing"
-+        comment: "COMPREHENSIVE TESTING COMPLETE: ✅ All 3 users (agent1, agent2, manager1) login successfully. ✅ Invalid credentials correctly rejected (401). ✅ Missing fields properly validated (422). ✅ JWT tokens working correctly. ✅ /auth/me endpoint returns correct user data. ✅ Invalid tokens properly rejected (401)."
- 
-   - task: "Lead CRUD Operations (Create, Read, Update leads)"
-     implemented: true
-@@ -123,11 +126,14 @@ backend:
-     file: "backend/server.py"
-     stuck_count: 0
-     priority: "high"
--    needs_retesting: true
-+    needs_retesting: false
-     status_history:
-       - working: true
-         agent: "main"
-         comment: "Full CRUD for leads implemented. Agents see only their leads, managers see all. Endpoints: POST /api/leads, GET /api/leads, GET /api/leads/{id}, PUT /api/leads/{id}. Need comprehensive testing."
-+      - working: true
-+        agent: "testing"
-+        comment: "COMPREHENSIVE TESTING COMPLETE: ✅ CREATE: New leads created successfully with all required fields. ✅ READ: GET /api/leads returns correct leads, status filtering works. ✅ UPDATE: PUT /api/leads/{id} updates leads correctly. ✅ GET by ID: Individual lead retrieval works. ✅ Error handling: 404 for invalid IDs, 422 for missing fields, 401 for unauthorized access. All CRUD operations working perfectly."
- 
-   - task: "Dashboard Statistics API"
-     implemented: true
-@@ -135,11 +141,14 @@ backend:
-     file: "backend/server.py"
-     stuck_count: 0
-     priority: "high"
--    needs_retesting: true
-+    needs_retesting: false
-     status_history:
-       - working: true
-         agent: "main"
-         comment: "Dashboard stats endpoint returns: new_leads_today, follow_ups_today, site_visits_today, active_deals, closed_deals_month. Tested and returning correct data. Need testing with different date ranges."
-+      - working: true
-+        agent: "testing"
-+        comment: "COMPREHENSIVE TESTING COMPLETE: ✅ GET /api/dashboard/stats working for both agents and managers. ✅ Returns all required fields: new_leads_today, follow_ups_today, site_visits_today, active_deals, closed_deals_month. ✅ Agent stats: {new_leads_today: 5, follow_ups_today: 2, site_visits_today: 0, active_deals: 4, closed_deals_month: 0}. ✅ Manager stats show higher counts as expected. ✅ Unauthorized access properly rejected (403)."
- 
-   - task: "Role-based Access Control"
-     implemented: true
-@@ -147,11 +156,14 @@ backend:
-     file: "backend/server.py"
-     stuck_count: 0
-     priority: "high"
--    needs_retesting: true
-+    needs_retesting: false
-     status_history:
-       - working: true
-         agent: "main"
-         comment: "Agent role sees only their leads (5 leads for agent1). Manager role sees all leads (10 total). Permission checks working."
-+      - working: true
-+        agent: "testing"
-+        comment: "COMPREHENSIVE TESTING COMPLETE: ✅ Agent1 sees 6 leads (their own), Manager sees 11 leads (all leads). ✅ Cross-agent access properly blocked: Agent2 cannot access Agent1's leads (403 Forbidden). ✅ Cross-agent updates blocked: Agent2 cannot update Agent1's leads (403 Forbidden). ✅ Manager can see all leads from all agents. ✅ Role-based filtering working perfectly in all endpoints."
- 
-   - task: "Sample Data Seeding"
-     implemented: true
-@@ -289,7 +301,7 @@ frontend:
- metadata:
-   created_by: "main_agent"
-   version: "1.0"
--  test_sequence: 1
-+  test_sequence: 2
-   run_ui: false
- 
- test_plan:
-@@ -304,4 +316,6 @@ test_plan:
- 
- agent_communication:
-   - agent: "main"
--    message: "Phase 1 MVP implementation complete. Backend has been tested manually with curl commands - all endpoints working correctly. Frontend is built but needs testing. Please test all backend endpoints comprehensively including edge cases, error handling, and role-based access. Test credentials: agent1/password123, agent2/password123, manager1/password123."
-\ No newline at end of file
-+    message: "Phase 1 MVP implementation complete. Backend has been tested manually with curl commands - all endpoints working correctly. Frontend is built but needs testing. Please test all backend endpoints comprehensively including edge cases, error handling, and role-based access. Test credentials: agent1/password123, agent2/password123, manager1/password123."
-+  - agent: "testing"
-+    message: "BACKEND TESTING COMPLETE ✅ All 4 high-priority backend tasks tested comprehensively and working perfectly: 1) Authentication (login/logout/JWT) ✅ 2) Lead CRUD operations (create/read/update/delete) ✅ 3) Dashboard statistics API ✅ 4) Role-based access control (agents vs managers) ✅. All error handling, edge cases, and security controls verified. Backend APIs are production-ready. Created comprehensive test suite at /app/backend_test.py for future regression testing."
-\ No newline at end of file
+diff --git a/frontend/app/(tabs)/index.tsx b/frontend/app/(tabs)/index.tsx
+index e8d417c..21d488f 100644
+--- a/frontend/app/(tabs)/index.tsx
++++ b/frontend/app/(tabs)/index.tsx
+@@ -201,6 +201,20 @@ export default function HomeScreen() {
+           <Ionicons name="home" size={20} color="#fff" />
+           <Text style={styles.actionButtonText}>Add Property</Text>
+         </TouchableOpacity>
++        <TouchableOpacity
++          style={[styles.actionButton, { backgroundColor: '#10b981' }]}
++          onPress={() => router.push('/property-search')}
++        >
++          <Ionicons name="search" size={20} color="#fff" />
++          <Text style={styles.actionButtonText}>Search Properties</Text>
++        </TouchableOpacity>
++        <TouchableOpacity
++          style={[styles.actionButton, { backgroundColor: '#3b82f6' }]}
++          onPress={() => router.push('/import-leads')}
++        >
++          <Ionicons name="cloud-upload" size={20} color="#fff" />
++          <Text style={styles.actionButtonText}>Import Leads (Excel)</Text>
++        </TouchableOpacity>
+       </View>
+     </ScrollView>
+   );
+diff --git a/model.patch b/model.patch
+index 9496dfb..e69de29 100644
+--- a/model.patch
++++ b/model.patch
+@@ -1,81 +0,0 @@
+-diff --git a/test_result.md b/test_result.md
+-index 52f68dd..28a5658 100644
+---- a/test_result.md
+-+++ b/test_result.md
+-@@ -116,6 +116,9 @@ backend:
+-       - working: true
+-         agent: "main"
+-         comment: "JWT-based authentication implemented with bcrypt password hashing. Users can login with username/password. Tested with agent1 and manager1 users successfully."
+-+      - working: true
+-+        agent: "testing"
+-+        comment: "COMPREHENSIVE TESTING COMPLETE: ✅ All 3 users (agent1, agent2, manager1) login successfully. ✅ Invalid credentials correctly rejected (401). ✅ Missing fields properly validated (422). ✅ JWT tokens working correctly. ✅ /auth/me endpoint returns correct user data. ✅ Invalid tokens properly rejected (401)."
+- 
+-   - task: "Lead CRUD Operations (Create, Read, Update leads)"
+-     implemented: true
+-@@ -123,11 +126,14 @@ backend:
+-     file: "backend/server.py"
+-     stuck_count: 0
+-     priority: "high"
+--    needs_retesting: true
+-+    needs_retesting: false
+-     status_history:
+-       - working: true
+-         agent: "main"
+-         comment: "Full CRUD for leads implemented. Agents see only their leads, managers see all. Endpoints: POST /api/leads, GET /api/leads, GET /api/leads/{id}, PUT /api/leads/{id}. Need comprehensive testing."
+-+      - working: true
+-+        agent: "testing"
+-+        comment: "COMPREHENSIVE TESTING COMPLETE: ✅ CREATE: New leads created successfully with all required fields. ✅ READ: GET /api/leads returns correct leads, status filtering works. ✅ UPDATE: PUT /api/leads/{id} updates leads correctly. ✅ GET by ID: Individual lead retrieval works. ✅ Error handling: 404 for invalid IDs, 422 for missing fields, 401 for unauthorized access. All CRUD operations working perfectly."
+- 
+-   - task: "Dashboard Statistics API"
+-     implemented: true
+-@@ -135,11 +141,14 @@ backend:
+-     file: "backend/server.py"
+-     stuck_count: 0
+-     priority: "high"
+--    needs_retesting: true
+-+    needs_retesting: false
+-     status_history:
+-       - working: true
+-         agent: "main"
+-         comment: "Dashboard stats endpoint returns: new_leads_today, follow_ups_today, site_visits_today, active_deals, closed_deals_month. Tested and returning correct data. Need testing with different date ranges."
+-+      - working: true
+-+        agent: "testing"
+-+        comment: "COMPREHENSIVE TESTING COMPLETE: ✅ GET /api/dashboard/stats working for both agents and managers. ✅ Returns all required fields: new_leads_today, follow_ups_today, site_visits_today, active_deals, closed_deals_month. ✅ Agent stats: {new_leads_today: 5, follow_ups_today: 2, site_visits_today: 0, active_deals: 4, closed_deals_month: 0}. ✅ Manager stats show higher counts as expected. ✅ Unauthorized access properly rejected (403)."
+- 
+-   - task: "Role-based Access Control"
+-     implemented: true
+-@@ -147,11 +156,14 @@ backend:
+-     file: "backend/server.py"
+-     stuck_count: 0
+-     priority: "high"
+--    needs_retesting: true
+-+    needs_retesting: false
+-     status_history:
+-       - working: true
+-         agent: "main"
+-         comment: "Agent role sees only their leads (5 leads for agent1). Manager role sees all leads (10 total). Permission checks working."
+-+      - working: true
+-+        agent: "testing"
+-+        comment: "COMPREHENSIVE TESTING COMPLETE: ✅ Agent1 sees 6 leads (their own), Manager sees 11 leads (all leads). ✅ Cross-agent access properly blocked: Agent2 cannot access Agent1's leads (403 Forbidden). ✅ Cross-agent updates blocked: Agent2 cannot update Agent1's leads (403 Forbidden). ✅ Manager can see all leads from all agents. ✅ Role-based filtering working perfectly in all endpoints."
+- 
+-   - task: "Sample Data Seeding"
+-     implemented: true
+-@@ -289,7 +301,7 @@ frontend:
+- metadata:
+-   created_by: "main_agent"
+-   version: "1.0"
+--  test_sequence: 1
+-+  test_sequence: 2
+-   run_ui: false
+- 
+- test_plan:
+-@@ -304,4 +316,6 @@ test_plan:
+- 
+- agent_communication:
+-   - agent: "main"
+--    message: "Phase 1 MVP implementation complete. Backend has been tested manually with curl commands - all endpoints working correctly. Frontend is built but needs testing. Please test all backend endpoints comprehensively including edge cases, error handling, and role-based access. Test credentials: agent1/password123, agent2/password123, manager1/password123."
+-\ No newline at end of file
+-+    message: "Phase 1 MVP implementation complete. Backend has been tested manually with curl commands - all endpoints working correctly. Frontend is built but needs testing. Please test all backend endpoints comprehensively including edge cases, error handling, and role-based access. Test credentials: agent1/password123, agent2/password123, manager1/password123."
+-+  - agent: "testing"
+-+    message: "BACKEND TESTING COMPLETE ✅ All 4 high-priority backend tasks tested comprehensively and working perfectly: 1) Authentication (login/logout/JWT) ✅ 2) Lead CRUD operations (create/read/update/delete) ✅ 3) Dashboard statistics API ✅ 4) Role-based access control (agents vs managers) ✅. All error handling, edge cases, and security controls verified. Backend APIs are production-ready. Created comprehensive test suite at /app/backend_test.py for future regression testing."
+-\ No newline at end of file
